@@ -1,5 +1,6 @@
 import type { BackendClient, PreflightResult, SystemIdentity } from '../BackendClient'
 import { ambiguousSessionToken, customers, sessions, systems } from './fixtures'
+import {enqueueMockRun, issueMockPreflight} from './mockRunQueue'
 
 function findSystem(identity: SystemIdentity) {
   return systems.find(({ identity: candidate }) =>
@@ -25,7 +26,8 @@ export const mockBackendClient: BackendClient = {
     return sessions
   },
 
-  async preflight({ identity, period, sections, session_token }) {
+  async preflight(request){
+    const { identity, period, sections, session_token } = request
     await new Promise<void>((resolve) => setTimeout(resolve, 300))
 
     const checks: PreflightResult['checks'] = []
@@ -91,7 +93,11 @@ export const mockBackendClient: BackendClient = {
       warnings: [],
       scope: { sections: scopeSections, missing_required: missingRequired, fulfills_profile: fulfillsProfile },
       session_token: checks.some(({ id, status }) => id === 'session' && status === 'pass') ? session_token : null,
-      preflight_token: blockers.length === 0 ? 'mock-preflight' : null,
+      preflight_token: blockers.length === 0 ? issueMockPreflight(request) : null,
     }
   },
+
+  async startRun(request){
+    return enqueueMockRun(request)
+  }
 }

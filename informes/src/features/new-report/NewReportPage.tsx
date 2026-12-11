@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type {
   BackendClient,
@@ -6,8 +6,10 @@ import type {
   PreflightResult,
   ReportProfile,
   ReportSystem,
+  RunRequest,
   SapSession,
   SectionId,
+  StartRunResult,
 } from '../../backend/BackendClient'
 import './NewReportPage.css'
 
@@ -29,7 +31,12 @@ function systemKey(system: ReportSystem) {
   return `${system.identity.sid}/${system.identity.mandante}`
 }
 
-export function NewReportPage({ client }: { client: BackendClient }) {
+type NewReportPageProps = {
+  client: BackendClient
+  onRunStarted: (job: StartRunResult) => void
+}
+
+export function NewReportPage({client, onRunStarted}: NewReportPageProps){
   const [data, setData] = useState<CatalogState>({ status: 'loading' })
   const [customerKey, setCustomerKey] = useState('')
   const [system, setSystem] = useState<ReportSystem | null>(null)
@@ -40,6 +47,9 @@ export function NewReportPage({ client }: { client: BackendClient }) {
   const [sessionToken, setSessionToken] = useState('')
   const [validation, setValidation] = useState<ValidationState>({ status: 'idle' })
   const [confirmed, setConfirmed] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState('') // Ya existe
+  const requestId = useRef<string | null>(null) 
 
   useEffect(() => {
     let active = true
@@ -84,14 +94,29 @@ export function NewReportPage({ client }: { client: BackendClient }) {
         sid === system.identity.sid && mandante === system.identity.mandante,
       )
     : []
-  const validating = validation.status === 'loading'
-  const canValidate = !!(system && profile && period && sectionIds.length && sessionToken && !validating)
+  
   const result = validation.status === 'complete' ? validation.result : null
   const canConfirm = !!(result?.preflight_token && result.scope.fulfills_profile && !result.blockers.length)
+  const validating = validation.status === 'loading'
+  const bussy = validating || starting
 
+  const request: RunRequest | null = 
+    system && profile && period && sectionIds.length > 0 && sessionToken
+    ?{
+      identity: system.identity,
+      period,
+      sections: sectionIds,
+      session_token: sessionToken,
+    }
+    : null
+  
+  const canValidate = request !== null && !bussy
+  
   function invalidateValidation() {
     setValidation({ status: 'idle' })
     setConfirmed(false)
+    setStartError('')
+    requestId.current = null
   }
 
   function changeSystem(nextSystem: ReportSystem | null) {
@@ -117,17 +142,48 @@ export function NewReportPage({ client }: { client: BackendClient }) {
     if (!canValidate || !system) return
 
     setConfirmed(false)
+    setStartError('')
     setValidation({ status: 'loading' })
     try {
-      const result = await client.preflight({
-        identity: system.identity,
-        period,
-        sections: sectionIds,
-        session_token: sessionToken,
-      })
+      const result = await client.preflight(request)
       setValidation({ status: 'complete', result })
     } catch {
       setValidation({ status: 'error' })
+    }
+  }
+
+  async function startGeneration(){
+    const token = result?.preflight_token
+
+    if(!request || !token || !confirmed || startInProgress.current){
+      return
+    }
+
+    startInProgress.current = true
+    setStarting(true)
+    setStartError('')
+
+    try{
+      const id = requestId.current ?? crypto.randomUUID()
+      requestId.current = id
+
+      const job = await client.startRun({
+        ...request,
+        preflight_token: token,
+        confirm_navigation: true,
+        request_id: id,
+      })
+
+      onRunStarted(job)
+    }catch (error){
+      setStartError(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo iniciar la generación del informe. Intenta de nuevo.'
+      )
+    }finally{
+      startInProgress.current = false
+      setStarting(false)
     }
   }
 

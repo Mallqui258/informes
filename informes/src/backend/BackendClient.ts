@@ -57,9 +57,29 @@ export type PreflightResult = {
   preflight_token: string | null
 }
 
+export type JobState =
+  | 'queued'
+  | 'running'
+  | 'succeeded'
+  | 'failed'
+  | 'interrupted'
+
+export type StartRunRequest = RunRequest & {
+  preflight_token: string
+  confirm_navigation: true
+  request_id: string
+}
+
+export type StartRunResult = {
+  job_id: string
+  run_id: string | null
+  state: JobState
+}
+
 export interface BackendClient {
   listCustomers(): Promise<CustomerCatalog>
   getProfile(identity: SystemIdentity): Promise<{ profile: ReportProfile; revision: string }>
   listSessions(): Promise<readonly SapSession[]>
   preflight(request: RunRequest): Promise<PreflightResult>
+  startRun(request: StartRunRequest): Promise<StartRunResult>
 }
