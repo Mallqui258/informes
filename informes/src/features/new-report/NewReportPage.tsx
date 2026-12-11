@@ -336,7 +336,7 @@ export function NewReportPage({client, onRunStarted}: NewReportPageProps){
             )}
           </fieldset>
 
-          <fieldset className="new-report__card" disabled={!canConfirm}>
+          <fieldset className="new-report__card" disabled={!canConfirm || starting}>
             <legend>Confirmación</legend>
             <label className="new-report__option">
               <input
@@ -346,8 +346,22 @@ export function NewReportPage({client, onRunStarted}: NewReportPageProps){
               />
               <span>Autorizo la navegación SAP para esta solicitud de demostración.</span>
             </label>
-            {!canConfirm && <p>Completa una prevalidación sin bloqueos para confirmar.</p>}
-            {confirmed && <p role="status">Confirmación simulada registrada.</p>}
+            {!canConfirm && (
+              <p>Completa una prevalidación sin bloqueos para confirmar.</p>
+            )}
+            
+            <div className = "new-report__action">
+              <button
+                className="new-report__primary"
+                type="button"
+                disabled={!canConfirm || starting}
+                onClick={() => void startGeneration()}
+              >
+                {starting ? 'Creando trabajo...' : 'Iniciar generación del informe'}
+              </button>
+            </div>
+
+            {startError && <p role='alert'>{startError}</p>}
           </fieldset>
         </form>
       )}

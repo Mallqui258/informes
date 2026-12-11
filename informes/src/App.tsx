@@ -1,15 +1,20 @@
 import { useState } from 'react'
 import { mockBackendClient } from './backend/mock/MockBackendClient'
 import { NewReportPage } from './features/new-report/NewReportPage'
+import { ExecutionsPage } from './features/executions/ExecutionsPage'
+
+import type {StartRunResult } from "./backend/BackendClient";
 
 import './App.css'
 
 const sections = ["Inicio", "Nuevo informe", "Ejecuciones", "Biblioteca"] as const
 type Section = (typeof sections)[number]
 
-const descriptions: Record<Exclude<Section, 'Nuevo informe'>, string> = {
+const [latestJob, setLatestJob] = useState<StartRunResult | null>(null)
+
+const descriptions: Record<Exclude<Section, 'Nuevo informe' | 'Ejecuciones'>, string> = {
   "Inicio": "Bienvenido a la aplicación de informes. Aquí puedes gestionar y visualizar tus informes de manera eficiente.",
-  "Ejecuciones": "Visualiza y gestiona las ejecuciones de tus informes, incluyendo el historial y los resultados.",
+  //"Ejecuciones": "Visualiza y gestiona las ejecuciones de tus informes, incluyendo el historial y los resultados.",
   "Biblioteca": "Accede a la biblioteca de informes existentes, donde puedes buscar, filtrar y revisar informes previos."
 }
 
@@ -37,7 +42,17 @@ function App() {
 
       <main className="app-content">
         {section === 'Nuevo informe' ? (
-          <NewReportPage client={mockBackendClient} />
+          <NewReportPage
+            client={mockBackendClient}
+            onRunStarted={(job) => {
+              setLatestJob(job)
+              setSection((current) =>
+                current === 'Nuevo informe' ? 'Ejecuciones' : current,
+            )
+          }}
+          />
+        ) : section === 'Ejecuciones' ? (
+          <ExecutionsPage job={latestJob}/>
         ) : (
           <section>
             <h1>{section}</h1>
