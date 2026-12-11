@@ -49,7 +49,8 @@ export function NewReportPage({client, onRunStarted}: NewReportPageProps){
   const [confirmed, setConfirmed] = useState(false)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState('') // Ya existe
-  const requestId = useRef<string | null>(null) 
+  const requestId = useRef<string | null>(null)
+  const startInProgress = useRef(false)
 
   useEffect(() => {
     let active = true
