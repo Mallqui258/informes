@@ -1,6 +1,6 @@
 import type { BackendClient, PreflightResult, SystemIdentity } from '../BackendClient'
 import { ambiguousSessionToken, customers, sessions, systems } from './fixtures'
-import {enqueueMockRun, issueMockPreflight} from './mockRunQueue'
+import {enqueueMockRun, issueMockPreflight, readMockJob, readMockRunEvents} from './mockRunQueue'
 
 function findSystem(identity: SystemIdentity) {
   return systems.find(({ identity: candidate }) =>
@@ -99,5 +99,11 @@ export const mockBackendClient: BackendClient = {
 
   async startRun(request){
     return enqueueMockRun(request)
+  },
+  async getJob(jobId){
+    return readMockJob(jobId)
+  },
+  async getRunEvents(jobId, afterSequence){
+    return readMockRunEvents(jobId, afterSequence)
   }
 }

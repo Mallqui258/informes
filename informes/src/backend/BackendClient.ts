@@ -1,5 +1,34 @@
 export type SectionId = 'performance' | 'transports' | 'response_times'
 
+export type ExecutionStageId = SectionId | 'compose_report' | 'register_run'
+
+export type ExecutionStageState = 
+| 'pending'
+| 'running'
+| 'success'
+| 'failed'
+| 'interrupted'
+
+export type ExecutionEvent = {
+  sequence: number
+  timestamp: string
+  stage_id: ExecutionStageId
+  state: Exclude<ExecutionStageState, 'pending'>
+  message: string
+}
+
+export type JobDetail = StartRunResult & {
+  operation: 'generate_report'
+  stage_ids: readonly ExecutionStageId[]
+  error: {code: string; message: string; retryable: boolean} | null
+}
+
+export type RunEventsResult = {
+  events: ExecutionEvent[]
+  next_sequence: number
+  terminal: boolean
+}
+
 export type SystemIdentity = {
   customer_key: string
   sid: string
@@ -82,4 +111,6 @@ export interface BackendClient {
   listSessions(): Promise<readonly SapSession[]>
   preflight(request: RunRequest): Promise<PreflightResult>
   startRun(request: StartRunRequest): Promise<StartRunResult>
+  getJob(jobId: string): Promise<JobDetail>
+  getRunEvents(jobId: string, fromSequence: number): Promise<RunEventsResult>
 }

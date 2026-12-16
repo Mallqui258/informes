@@ -10,7 +10,7 @@ import './App.css'
 const sections = ["Inicio", "Nuevo informe", "Ejecuciones", "Biblioteca"] as const
 type Section = (typeof sections)[number]
 
-const [latestJob, setLatestJob] = useState<StartRunResult | null>(null)
+//const [latestJob, setLatestJob] = useState<StartRunResult | null>(null)
 
 const descriptions: Record<Exclude<Section, 'Nuevo informe' | 'Ejecuciones'>, string> = {
   "Inicio": "Bienvenido a la aplicación de informes. Aquí puedes gestionar y visualizar tus informes de manera eficiente.",
@@ -20,6 +20,7 @@ const descriptions: Record<Exclude<Section, 'Nuevo informe' | 'Ejecuciones'>, st
 
 function App() {
   const [section, setSection] = useState<Section>("Inicio")
+  const [latestJob, setLatestJob] = useState<StartRunResult | null>(null)
 
   return (
     <div className="app-shell">
@@ -52,7 +53,7 @@ function App() {
           }}
           />
         ) : section === 'Ejecuciones' ? (
-          <ExecutionsPage job={latestJob}/>
+          <ExecutionsPage client={mockBackendClient} job={latestJob}/>
         ) : (
           <section>
             <h1>{section}</h1>

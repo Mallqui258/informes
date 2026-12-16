@@ -1,6 +1,25 @@
-import type {RunRequest, StartRunRequest, StartRunResult} from '../BackendClient'
+import type {
+    ExecutionEvent,
+    ExecutionStageId,
+    JobDetail,
+    RunEventsResult,
+    RunRequest, 
+    SectionId,
+    StartRunRequest, 
+    StartRunResult
+} from '../BackendClient'
 
 const preflightLifetimeMs = 5 * 60 * 1000
+const queueWaitMs = 1500
+const stageDurationMs = 2000
+
+type MockJob = {
+    runId: string
+    stageIds: ExecutionStageId[]
+    events: ExecutionEvent[]
+    startsAt: number
+    endsAt: number
+}
 
 const approvals = new Map<string, {
     signature: string
@@ -9,8 +28,10 @@ const approvals = new Map<string, {
 
 const jobsByRequest = new Map<string, {
     signature: string
-    job: StartRunResult
+    jobId: string
 }>()
+
+const jobsById = new Map<string, MockJob>()
 
 function requestSignature(request: RunRequest) {
     const {identity, period, sections, session_token} = request
@@ -36,6 +57,46 @@ export function issueMockPreflight(request: RunRequest){
     return token
 }
 
+function createMockJob(sections: readonly SectionId[]): MockJob{
+    const stageIds: ExecutionStageId[] = [
+        ...sections,
+        'compose_report',
+        'register_run',
+    ]
+
+    const startsAt = Date.now() + queueWaitMs
+
+    const events = stageIds.flatMap<ExecutionEvent>((stageId, index) => {
+        const stageStart = startsAt + index * stageDurationMs
+        const stageEnd = stageStart + stageDurationMs
+
+        return [
+            {
+                sequence: index * 2 + 1,
+                timestamp: new Date(stageStart).toISOString(),
+                stage_id: stageId,
+                state: 'running',
+                message: 'Etapa iniciada'
+            },
+            {
+                sequence: index * 2 + 2,
+                timestamp: new Date(stageEnd).toISOString(),
+                stage_id: stageId,
+                state: 'success',
+                message: 'Etapa completada'
+            },
+        ]
+    })
+
+    return {
+        runId: 'mock-run-${crypto.randomUUID()}',
+        stageIds,
+        events,
+        startsAt,
+        endsAt: startsAt + stageIds.length * stageDurationMs,
+    }
+}
+
 export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
     if(request.confirm_navigation !== true || !request.request_id.trim()){
         throw new Error('Confirma la solicitud antes de empezar.')
@@ -48,7 +109,9 @@ export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
         if(previous.signature !== signature){
             throw new Error('Este identificador ya corresponde a otra solicitud. Por favor, genera un nuevo identificador.')
         }
-        return previous.job
+
+        const {job_id, run_id, state} = readMockJob(previous.jobId)
+        return {job_id, run_id, state}
     }
 
     const approval = approvals.get(request.preflight_token)
@@ -62,14 +125,55 @@ export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
         throw new Error('La validación de la solicitud ha caducado. Vuelve a intentarlo')
     }
 
-    const job: StartRunResult = {
-        job_id: 'mock-job-${crypto.randomUUID()}',
-        run_id: null,
-        state: 'queued',
-    }
+    const jobId = 'mock-job-${crypto.randomUUID()}'
 
-    jobsByRequest.set(request.request_id, {signature,job})
+    jobsById.set(jobId, createMockJob(request.sections))
+    jobsByRequest.set(request.request_id, {signature, jobId})
     approvals.delete(request.preflight_token)
 
-    return job
+    return {job_id: jobId, run_id: null, state: 'queued'}
 }
+
+    function findMockJob (jobId: string) : MockJob{
+        const job = jobsById.get(jobId)
+
+        if(!job){
+            throw new Error('El trabajo ya no está disponible')
+        }
+
+        return job
+    }
+
+    export function readMockJob (jobId: string) : JobDetail{
+        const job = findMockJob(jobId)
+        const now = Date.now()
+        const finished = now >= job.endsAt
+        const started = now >= job.startsAt
+
+        return {
+            job_id: jobId,
+            run_id: finished ? job.runId : null,
+            state : finished ? 'succeeded' : started ? 'running' : 'queued',
+            operation: 'generate_report',
+            stage_ids: job.stageIds,
+            error: null,
+        }
+    }
+
+    export function readMockRunEvents(
+        jobId: string,
+        afterSequence = 0,
+    ): RunEventsResult {
+        const job = findMockJob(jobId)
+        const now = Date.now()
+
+        const events = job.events.filter((event) => 
+            event.sequence > afterSequence && Date.parse(event.timestamp) <= now,
+        )
+
+        return{
+            events,
+            next_sequence: events.at(-1)?.sequence ?? afterSequence,
+            terminal: now >= job.endsAt
+        }
+    }
