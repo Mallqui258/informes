@@ -1,10 +1,12 @@
 import type {
+    CompleteRunSumary,
     ExecutionEvent,
     ExecutionStageId,
     JobDetail,
+    ListRunsResult,
     RunEventsResult,
     RunRequest, 
-    SectionId,
+    //SectionId, -> no se usa 
     StartRunRequest, 
     StartRunResult
 } from '../BackendClient'
@@ -15,6 +17,8 @@ const stageDurationMs = 2000
 
 type MockJob = {
     runId: string
+    identity: RunRequest['identity']
+    period: string
     stageIds: ExecutionStageId[]
     events: ExecutionEvent[]
     startsAt: number
@@ -47,7 +51,7 @@ function requestSignature(request: RunRequest) {
 }
 
 export function issueMockPreflight(request: RunRequest){
-    const token = 'mock-preflight-${crypto.randomUUID()}'
+    const token = `mock-preflight-${crypto.randomUUID()}`
 
     approvals.set(token, {
         signature: requestSignature(request),
@@ -57,7 +61,7 @@ export function issueMockPreflight(request: RunRequest){
     return token
 }
 
-function createMockJob(sections: readonly SectionId[]): MockJob{
+function createMockJob({identity, period, sections}: RunRequest): MockJob{
     const stageIds: ExecutionStageId[] = [
         ...sections,
         'compose_report',
@@ -89,7 +93,9 @@ function createMockJob(sections: readonly SectionId[]): MockJob{
     })
 
     return {
-        runId: 'mock-run-${crypto.randomUUID()}',
+        runId: `mock-run-${crypto.randomUUID()}`,
+        identity: {...identity},
+        period,
         stageIds,
         events,
         startsAt,
@@ -125,9 +131,9 @@ export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
         throw new Error('La validación de la solicitud ha caducado. Vuelve a intentarlo')
     }
 
-    const jobId = 'mock-job-${crypto.randomUUID()}'
+    const jobId = `mock-job-${crypto.randomUUID()}`
 
-    jobsById.set(jobId, createMockJob(request.sections))
+    jobsById.set(jobId, createMockJob(request))
     jobsByRequest.set(request.request_id, {signature, jobId})
     approvals.delete(request.preflight_token)
 
@@ -176,4 +182,27 @@ export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
             next_sequence: events.at(-1)?.sequence ?? afterSequence,
             terminal: now >= job.endsAt
         }
+    }
+
+    export function listMockRuns() : ListRunsResult{
+        const now = Date.now()
+        const items : CompleteRunSumary[] = []
+
+        for(const [jobId, job] of jobsById){
+            if(job.endsAt > now) continue
+
+            items.push({
+                run_id: job.runId,
+                job_id: jobId,
+                identity: {...job.identity},
+                period: job.period,
+                finished_at: new Date(job.endsAt).toISOString(),
+            })
+        }
+
+        items.sort((first, second) =>
+            second.finished_at.localeCompare(first.finished_at),
+        )
+
+        return {items, next_cursor: null}
     }

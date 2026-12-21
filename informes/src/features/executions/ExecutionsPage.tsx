@@ -41,7 +41,7 @@ type JobMonitorProps = {
     job: StartRunResult
 }
 
-function JobMonitor({client, job} : JobMonitorProps){
+export function JobMonitor({client, job} : JobMonitorProps){
     const{detail, events, hasError, retry} = useExecutionMonitor(client, job.job_id)
     const state = detail?.state ?? job.state
     const latestByStage = new Map(events.map((event) => [event.stage_id, event]))
@@ -73,9 +73,9 @@ function JobMonitor({client, job} : JobMonitorProps){
             {detail?.error && <p role="alert">{detail.error.message}</p>}
             {state === 'succeeded' && <p>Terminó la ejecución</p>}
 
-            <h1>Etapas</h1>
+            <h2>Etapas</h2>
             {detail ? (
-                <dl>
+                <ol>
                     {detail.stage_ids.map((stageId) => {
                         const stageState = latestByStage.get(stageId)?.state ?? 'pending'
 
@@ -85,7 +85,7 @@ function JobMonitor({client, job} : JobMonitorProps){
                             </li>
                         )
                     })}
-                </dl>
+                </ol>
             ):(
                 <p>{hasError ? 'Etapas sin cargar.' : 'Cargando etapas'}</p>
             )}
@@ -94,7 +94,7 @@ function JobMonitor({client, job} : JobMonitorProps){
             {events.length === 0 ? (
                 <p>Todavía no hay eventos</p>
             ) : (
-                <dl>
+                <ol>
                     {events.map((event) => (
                         <li key={event.sequence}>
                             <time dateTime={event.timestamp}>
@@ -103,7 +103,7 @@ function JobMonitor({client, job} : JobMonitorProps){
                             {'.'}{stageLabels[event.stage_id]}{'.'}{event.message}
                         </li>
                     ))}
-                </dl>
+                </ol>
             )}
         </>
     )

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { mockBackendClient } from './backend/mock/MockBackendClient'
 import { NewReportPage } from './features/new-report/NewReportPage'
 import { ExecutionsPage } from './features/executions/ExecutionsPage'
+import { ReportLibraryPage } from './features/report-library/ReportLibraryPage'
 
 import type {StartRunResult } from "./backend/BackendClient";
 
@@ -12,10 +13,10 @@ type Section = (typeof sections)[number]
 
 //const [latestJob, setLatestJob] = useState<StartRunResult | null>(null)
 
-const descriptions: Record<Exclude<Section, 'Nuevo informe' | 'Ejecuciones'>, string> = {
+const descriptions: Record<'Inicio', string> = {
   "Inicio": "Bienvenido a la aplicación de informes. Aquí puedes gestionar y visualizar tus informes de manera eficiente.",
   //"Ejecuciones": "Visualiza y gestiona las ejecuciones de tus informes, incluyendo el historial y los resultados.",
-  "Biblioteca": "Accede a la biblioteca de informes existentes, donde puedes buscar, filtrar y revisar informes previos."
+  //"Biblioteca": "Accede a la biblioteca de informes existentes, donde puedes buscar, filtrar y revisar informes previos."
 }
 
 function App() {
@@ -54,6 +55,8 @@ function App() {
           />
         ) : section === 'Ejecuciones' ? (
           <ExecutionsPage client={mockBackendClient} job={latestJob}/>
+        ) : section === 'Biblioteca' ? (
+          <ReportLibraryPage client={mockBackendClient} />
         ) : (
           <section>
             <h1>{section}</h1>

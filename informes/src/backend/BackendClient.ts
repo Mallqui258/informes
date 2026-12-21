@@ -105,6 +105,19 @@ export type StartRunResult = {
   state: JobState
 }
 
+export type CompleteRunSumary = {
+  run_id: string
+  job_id: string
+  identity: SystemIdentity
+  period: string
+  finished_at: string
+}
+
+export type ListRunsResult = {
+  items: CompleteRunSumary[]
+  next_cursor: string | null
+}
+
 export interface BackendClient {
   listCustomers(): Promise<CustomerCatalog>
   getProfile(identity: SystemIdentity): Promise<{ profile: ReportProfile; revision: string }>
@@ -113,4 +126,5 @@ export interface BackendClient {
   startRun(request: StartRunRequest): Promise<StartRunResult>
   getJob(jobId: string): Promise<JobDetail>
   getRunEvents(jobId: string, fromSequence: number): Promise<RunEventsResult>
+  listRuns(): Promise<ListRunsResult>
 }
