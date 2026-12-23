@@ -18,7 +18,7 @@ export type ExecutionEvent = {
 }
 
 export type JobDetail = StartRunResult & {
-  operation: 'generate_report'
+  operation: 'generate_report' | 'render_report'
   stage_ids: readonly ExecutionStageId[]
   error: {code: string; message: string; retryable: boolean} | null
 }
@@ -113,11 +113,60 @@ export type CompleteRunSumary = {
   finished_at: string
 }
 
+export type DocumentQaState = 'pending' | 'approved' | 'rejected'
+
+export type LibraryRunSummary = CompleteRunSumary & {
+  latest_qa_state: DocumentQaState
+}
+
 export type ListRunsResult = {
-  items: CompleteRunSumary[]
+  items: LibraryRunSummary[]
   next_cursor: string | null
 }
 
+export type DocumentReview = {
+  review_id: string
+  decision: 'approved' | 'rejected'
+  reviewer: string
+  note: string
+}
+
+export type ReviewDocumentRequest = Omit<DocumentReview, 'review_id'> & {
+  document_id: string
+  document_sha256: string
+}
+
+export type ReportDocument = {
+  document_id: string
+  artifact_id: string
+  source_run_id: string
+  sha256: string
+  file_name: string
+  created_at: string
+  qa_state: DocumentQaState
+  review: DocumentReview | null
+}
+
+export type ReportArtifact = {
+  artifact_id: string
+  run_id: string
+  document_id: string | null
+  section_id: SectionId | null
+  kind: 'word' | 'transports_xlsx' | 'image' | 'chart'
+  file_name: string
+  availability: 'available' | 'missing' | 'integrity_ mismatch' | 'unknown'
+}
+
+export type RunDetail = {
+  requested_scope: SectionId[]
+  documents: ReportDocument[]
+  active_render: StartRunResult | null
+}
+
+export type OpenArtifactResult = {
+  opened: true
+  message: string
+}
 export interface BackendClient {
   listCustomers(): Promise<CustomerCatalog>
   getProfile(identity: SystemIdentity): Promise<{ profile: ReportProfile; revision: string }>
@@ -127,4 +176,10 @@ export interface BackendClient {
   getJob(jobId: string): Promise<JobDetail>
   getRunEvents(jobId: string, fromSequence: number): Promise<RunEventsResult>
   listRuns(): Promise<ListRunsResult>
+  getRun(runId: string): Promise<RunDetail>
+  listArtifacts(runId: string): Promise<{artifacts: ReportArtifact[]}>
+  openArtifact(artifactId: string): Promise<OpenArtifactResult>
+  openRunFolder(runId: string): Promise<OpenArtifactResult>
+  renderReport(runId: string, requestId: string): Promise<StartRunResult>
+  reviewDocument(request: ReviewDocumentRequest): Promise<DocumentReview>
 }

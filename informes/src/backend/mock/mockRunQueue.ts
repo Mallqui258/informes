@@ -3,10 +3,10 @@ import type {
     ExecutionEvent,
     ExecutionStageId,
     JobDetail,
-    ListRunsResult,
+    //ListRunsResult,
     RunEventsResult,
     RunRequest, 
-    //SectionId, -> no se usa 
+    SectionId, 
     StartRunRequest, 
     StartRunResult
 } from '../BackendClient'
@@ -23,6 +23,7 @@ type MockJob = {
     events: ExecutionEvent[]
     startsAt: number
     endsAt: number
+    operation: JobDetail['operation']
 }
 
 const approvals = new Map<string, {
@@ -61,12 +62,14 @@ export function issueMockPreflight(request: RunRequest){
     return token
 }
 
-function createMockJob({identity, period, sections}: RunRequest): MockJob{
-    const stageIds: ExecutionStageId[] = [
-        ...sections,
-        'compose_report',
-        'register_run',
-    ]
+function createMockJob(
+    {identity, period, sections}: Pick<RunRequest, 'identity' | 'period' | 'sections'>,
+    operation: JobDetail['operation'],
+    runId: string,
+): MockJob{
+    const stageIds: ExecutionStageId[] = operation === 'generate_report'
+        ? [...sections, 'compose_report', 'register_run']
+        : ['compose_report', 'register_run']
 
     const startsAt = Date.now() + queueWaitMs
 
@@ -93,7 +96,8 @@ function createMockJob({identity, period, sections}: RunRequest): MockJob{
     })
 
     return {
-        runId: `mock-run-${crypto.randomUUID()}`,
+        runId,
+        operation,
         identity: {...identity},
         period,
         stageIds,
@@ -133,7 +137,7 @@ export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
 
     const jobId = `mock-job-${crypto.randomUUID()}`
 
-    jobsById.set(jobId, createMockJob(request))
+    jobsById.set(jobId, createMockJob(request, 'generate_report', `mock-run-${crypto.randomUUID()}`))
     jobsByRequest.set(request.request_id, {signature, jobId})
     approvals.delete(request.preflight_token)
 
@@ -160,7 +164,7 @@ export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
             job_id: jobId,
             run_id: finished ? job.runId : null,
             state : finished ? 'succeeded' : started ? 'running' : 'queued',
-            operation: 'generate_report',
+            operation: job.operation,
             stage_ids: job.stageIds,
             error: null,
         }
@@ -184,12 +188,12 @@ export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
         }
     }
 
-    export function listMockRuns() : ListRunsResult{
+    export function listMockRuns() : CompleteRunSumary[]{
         const now = Date.now()
         const items : CompleteRunSumary[] = []
 
         for(const [jobId, job] of jobsById){
-            if(job.endsAt > now) continue
+            if(job.operation !== 'generate_report' || job.endsAt > now) continue
 
             items.push({
                 run_id: job.runId,
@@ -204,5 +208,74 @@ export function enqueueMockRun(request: StartRunRequest) : StartRunResult {
             second.finished_at.localeCompare(first.finished_at),
         )
 
-        return {items, next_cursor: null}
+        return items.sort((first, second) => 
+            second.finished_at.localeCompare(first.finished_at)
+        )
     }
+
+    export function readMockRunOutputs(runId: string) {
+        const run = listMockRuns().find((item) => item.run_id === null)
+
+        if(!run) throw new Error('La ejecución terminada no está disponible')
+
+        const original = findMockJob(run.job_id)
+        const sections = original.stageIds.filter(
+            (stage): stage is SectionId => 
+                stage !== 'compose_report' && stage !== 'register_run'
+        )
+
+        const now = Date.now()
+        const versions: {jobId: string; finishedAt: string}[] = []
+        let activeRender: StartRunResult | null = null
+
+        for(const [jobId, job] of jobsById) {
+            if(job.runId !== runId) continue
+
+
+            if (job.endsAt <= now){
+                versions.push({
+                    jobId,
+                    finishedAt: new Date(job.endsAt).toISOString(),
+                })
+            } else if (job.operation === 'render_report'){
+                const {job_id, run_id, state} = readMockJob(jobId)
+                activeRender = {job_id, run_id, state}
+            }
+        }
+
+        return {run, sections, versions, activeRender}
+    }
+    
+    const rendersByRequest = new Map<string, {runId: string, jobId: string}>()
+
+    export function enqueueMockRender(
+        runId: string,
+        requestId: string,
+    ): StartRunResult {
+        if(!requestId.trim()) throw new Error('Falta el identificador de solicitud.')
+        
+        const provious = rendersByRequest.get(requestId)
+        if(provious){
+            if (provious.runId !== runId){
+                throw new Error('El identificador ya pertenece a otra ejecición.')
+            }
+
+            const {job_id, run_id, state} = readMockJob(provious.jobId)
+            return {job_id, run_id, state}
+        }
+
+        const {run, sections, activeRender} = readMockRunOutputs(runId)
+
+        if(activeRender){
+            throw new Error('Ya hay elaboración en curso para esta ejecución.')
+        }
+
+        const jobId = `mock-job-${crypto.randomUUID()}`
+        const input = {identity: run.identity, period: run.period, sections}
+
+        jobsById.set(jobId, createMockJob(input, 'render_report', runId))
+        rendersByRequest.set(requestId, {runId, jobId})
+
+        return {job_id: jobId, run_id: runId, state: 'queued'}
+    }
+
